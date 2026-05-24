@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>5/25 停水應變 SOP｜海灘餐廳</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ocean-deep:#0a1628; --ocean-mid:#0e2244; --ocean-surface:#143055;
+  --wave:#1a4a7a; --foam:#4a9eca; --seafoam:#7ec8e3;
+  --sand:#e8d5b7; --sand-light:#f5ead8;
+  --coral:#e05a4e; --coral-light:#f07068;
+  --gold:#f0b429; --gold-light:#ffd166;
+  --mint:#2ec4b6; --mint-light:#72d9d0;
+  --text-primary:#f0e8d8; --text-secondary:#a8c4d8; --text-muted:#6a8fa8;
+  --radius:12px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--ocean-deep);
+  color:var(--text-primary);
+  font-family:'Noto Sans TC',sans-serif;
+  min-height:100vh; overflow-x:hidden;
+}
+
+/* ── Animated wave canvas bg ── */
+#wave-canvas{
+  position:fixed; inset:0; z-index:0;
+  pointer-events:none; opacity:0.18;
+}
+
+/* ── Particle layer ── */
+.particles{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.particle{
+  position:absolute; border-radius:50%;
+  background:radial-gradient(circle,rgba(74,158,202,0.6),transparent);
+  animation:drift linear infinite;
+}
+@keyframes drift{
+  0%{transform:translateY(100vh) scale(0);opacity:0;}
+  10%{opacity:1;}
+  90%{opacity:0.3;}
+  100%{transform:translateY(-20vh) scale(1.2);opacity:0;}
+}
+
+/* ── STICKY PROGRESS BAR ── */
+#progress-bar-wrap{
+  position:fixed; top:0; left:0; right:0; z-index:100;
+  background:rgba(10,22,40,0.92);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  border-bottom:1px solid rgba(74,158,202,0.15);
+  padding:10px 16px calc(10px + env(safe-area-inset-top,0px));
+  padding-top:calc(10px + env(safe-area-inset-top,0px));
+  transform:translateY(-100%);
+  transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);
+}
+#progress-bar-wrap.visible{transform:translateY(0);}
+.pb-header{
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:7px;
+}
+.pb-label{
+  font-family:'DM Mono',monospace; font-size:10px;
+  letter-spacing:2px; color:var(--text-muted);
+}
+.pb-count{
+  font-family:'DM Mono',monospace; font-size:11px;
+  color:var(--seafoam); font-weight:500;
+}
+.pb-track{
+  height:4px; background:rgba(255,255,255,0.08);
+  border-radius:2px; overflow:hidden;
+}
+.pb-fill{
+  height:100%; width:0%;
+  background:linear-gradient(90deg,var(--foam),var(--mint));
+  border-radius:2px;
+  transition:width 0.5s cubic-bezier(0.4,0,0.2,1);
+  box-shadow:0 0 8px rgba(74,158,202,0.5);
+}
+
+/* ── FLOATING ACTION BUTTON — 復水模式 ── */
+#fab-recovery{
+  position:fixed; bottom:calc(28px + env(safe-area-inset-bottom,0px)); right:20px;
+  z-index:99;
+  width:62px; height:62px; border-radius:50%;
+  background:linear-gradient(135deg,var(--mint),#1aada0);
+  border:none; cursor:pointer;
+  box-shadow:0 4px 20px rgba(46,196,182,0.4), 0 0 0 0 rgba(46,196,182,0.3);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:2px;
+  animation:fabPulse 2.5s ease-in-out infinite;
+  transition:transform 0.2s, box-shadow 0.2s;
+  -webkit-tap-highlight-color:transparent;
+}
+#fab-recovery:active{transform:scale(0.92);}
+#fab-recovery span:first-child{font-size:20px; line-height:1;}
+#fab-recovery span:last-child{
+  font-size:8px; font-family:'DM Mono',monospace;
+  color:rgba(255,255,255,0.85); letter-spacing:0.5px;
+}
+@keyframes fabPulse{
+  0%,100%{box-shadow:0 4px 20px rgba(46,196,182,0.4), 0 0 0 0 rgba(46,196,182,0.3);}
+  50%{box-shadow:0 4px 24px rgba(46,196,182,0.5), 0 0 0 10px rgba(46,196,182,0);}
+}
+
+/* ── COMPLETION TOAST ── */
+#toast{
+  position:fixed; bottom:calc(108px + env(safe-area-inset-bottom,0px)); left:50%;
+  transform:translateX(-50%) translateY(20px);
+  background:linear-gradient(135deg,rgba(46,196,182,0.95),rgba(20,160,140,0.95));
+  color:#fff; padding:10px 20px; border-radius:24px;
+  font-size:13px; font-weight:500;
+  opacity:0; pointer-events:none;
+  transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  white-space:nowrap; z-index:200;
+  box-shadow:0 4px 16px rgba(0,0,0,0.3);
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* ── PAGE ── */
+.page-wrapper{
+  position:relative; z-index:1;
+  max-width:900px; margin:0 auto;
+  padding:40px 16px calc(100px + env(safe-area-inset-bottom,0px));
+}
+
+/* ── HERO ── */
+.hero{text-align:center; padding:56px 0 44px; position:relative;}
+.hero-tag{
+  display:inline-block;
+  background:linear-gradient(135deg,var(--coral),var(--coral-light));
+  color:#fff; font-family:'DM Mono',monospace;
+  font-size:11px; letter-spacing:3px;
+  padding:6px 16px; border-radius:2px;
+  margin-bottom:20px;
+  animation:fadeDown 0.7s ease both;
+}
+.hero h1{
+  font-family:'Noto Serif TC',serif;
+  font-size:clamp(24px,6vw,42px); font-weight:700; line-height:1.25;
+  color:var(--sand-light);
+  animation:fadeDown 0.7s 0.1s ease both;
+}
+.hero-sub{
+  margin-top:12px; color:var(--seafoam);
+  font-size:14px; font-weight:300; letter-spacing:1px;
+  animation:fadeDown 0.7s 0.2s ease both;
+}
+.hero-divider{
+  margin:28px auto 0; width:60px; height:2px;
+  background:linear-gradient(90deg,transparent,var(--foam),transparent);
+  animation:fadeDown 0.7s 0.3s ease both;
+}
+
+/* ── NOTICE ── */
+.notice-box{
+  background:linear-gradient(135deg,rgba(224,90,78,0.15),rgba(224,90,78,0.05));
+  border:1px solid rgba(224,90,78,0.4); border-left:4px solid var(--coral);
+  border-radius:var(--radius); padding:15px 18px; margin-bottom:32px;
+  font-size:14px; color:var(--sand); line-height:1.85;
+  animation:fadeUp 0.5s 0.4s ease both;
+}
+.notice-box strong{color:var(--coral-light);}
+
+/* ── MASTER TIMELINE ── */
+.master-timeline-wrap{animation:fadeUp 0.6s 0.45s ease both; margin-bottom:44px;}
+.master-timeline-label{
+  font-family:'DM Mono',monospace; font-size:10px; letter-spacing:3px;
+  color:var(--text-muted); text-align:center;
+  margin-bottom:18px; text-transform:uppercase;
+}
+.master-timeline{
+  overflow-x:auto; padding:0 8px 20px;
+  -webkit-overflow-scrolling:touch;
+}
+.master-timeline::-webkit-scrollbar{height:3px;}
+.master-timeline::-webkit-scrollbar-track{background:rgba(255,255,255,0.04);}
+.master-timeline::-webkit-scrollbar-thumb{background:var(--wave);border-radius:2px;}
+.mt-inner{
+  display:flex; align-items:flex-start;
+  min-width:max-content; padding:8px 16px 0; position:relative;
+}
+.mt-inner::before{
+  content:''; position:absolute; top:28px; left:0; right:0; height:2px;
+  background:linear-gradient(90deg,transparent 0%,var(--wave) 5%,var(--wave) 95%,transparent 100%);
+  z-index:0;
+}
+.mt-day{display:flex;flex-direction:column;align-items:center;}
+.mt-day-label{
+  font-family:'DM Mono',monospace; font-size:9px; letter-spacing:2px;
+  color:var(--text-muted); background:var(--ocean-deep);
+  padding:2px 8px; border-radius:10px;
+  border:1px solid rgba(255,255,255,0.08);
+  margin-bottom:6px; white-space:nowrap; position:relative; z-index:2;
+}
+.mt-day-nodes{display:flex;align-items:flex-start;}
+.mt-node{
+  display:flex; flex-direction:column; align-items:center;
+  cursor:pointer; position:relative; z-index:2; width:116px;
+  text-decoration:none;
+  transition:transform 0.2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.mt-node:active{transform:scale(0.94);}
+.mt-dot-wrap{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;}
+.mt-dot{
+  width:16px; height:16px; border-radius:50%;
+  border:2.5px solid var(--foam); background:var(--ocean-mid);
+  transition:all 0.25s; flex-shrink:0;
+  box-shadow:0 0 0 0 rgba(74,158,202,0);
+}
+.mt-node.active .mt-dot,.mt-node:hover .mt-dot{
+  background:var(--foam);
+  box-shadow:0 0 0 5px rgba(74,158,202,0.18);
+  transform:scale(1.2);
+}
+.mt-dot.warn {border-color:var(--gold);}
+.mt-dot.alert{border-color:var(--coral);}
+.mt-dot.ok   {border-color:var(--mint);}
+.mt-node.active .mt-dot.warn,.mt-node:hover .mt-dot.warn  {background:var(--gold);box-shadow:0 0 0 5px rgba(240,180,41,0.18);}
+.mt-node.active .mt-dot.alert,.mt-node:hover .mt-dot.alert{background:var(--coral);box-shadow:0 0 0 5px rgba(224,90,78,0.18);}
+.mt-node.active .mt-dot.ok,.mt-node:hover .mt-dot.ok      {background:var(--mint);box-shadow:0 0 0 5px rgba(46,196,182,0.18);}
+.mt-tick{width:1px;height:10px;background:rgba(74,158,202,0.3);}
+.mt-node-time{
+  font-family:'DM Mono',monospace; font-size:10px;
+  color:var(--seafoam); background:rgba(74,158,202,0.08);
+  border:1px solid rgba(74,158,202,0.18);
+  padding:2px 7px; border-radius:3px; white-space:nowrap;
+  margin-bottom:5px; transition:background 0.2s,border-color 0.2s;
+}
+.mt-node.active .mt-node-time{background:rgba(74,158,202,0.2);border-color:rgba(74,158,202,0.5);}
+.mt-node-label{
+  font-size:11px; line-height:1.4; color:var(--text-secondary);
+  text-align:center; padding:0 3px; max-width:108px;
+  transition:color 0.2s;
+}
+.mt-node.active .mt-node-label{color:var(--sand-light);}
+.mt-node-role{
+  font-size:9px; text-align:center; margin-top:4px;
+  padding:2px 6px; border-radius:8px;
+}
+.mt-node-role.front{background:rgba(74,158,202,0.1);color:var(--seafoam);}
+.mt-node-role.back {background:rgba(46,196,182,0.1);color:var(--mint-light);}
+.mt-divider{
+  width:28px; display:flex; align-items:center; justify-content:center;
+  padding-top:28px; flex-shrink:0; position:relative; z-index:2;
+}
+.mt-divider-line{width:1px;height:36px;background:linear-gradient(180deg,transparent,rgba(255,255,255,0.12),transparent);}
+.mt-legend{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:10px;}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted);font-family:'DM Mono',monospace;}
+.legend-dot{width:8px;height:8px;border-radius:50%;border:2px solid;}
+.legend-dot.d-foam {border-color:var(--foam);}
+.legend-dot.d-gold {border-color:var(--gold);}
+.legend-dot.d-coral{border-color:var(--coral);}
+.legend-dot.d-mint {border-color:var(--mint);}
+
+/* ── DUTY ROSTER ── */
+.duty-roster{
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:10px; margin-bottom:40px;
+  animation:fadeUp 0.5s 0.5s ease both;
+}
+.duty-card{
+  background:rgba(14,34,68,0.7); border:1px solid rgba(74,158,202,0.18);
+  border-radius:var(--radius); padding:13px 14px;
+  transition:transform 0.2s,border-color 0.2s,box-shadow 0.2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.duty-card:hover{transform:translateY(-2px);border-color:rgba(74,158,202,0.4);box-shadow:0 4px 16px rgba(0,0,0,0.2);}
+.duty-card-role{font-family:'DM Mono',monospace;font-size:9.5px;letter-spacing:2px;color:var(--text-muted);margin-bottom:5px;}
+.duty-card-name{font-size:15px;font-weight:500;color:var(--sand-light);}
+.duty-card-who {font-size:12px;color:var(--text-muted);margin-top:2px;}
+.duty-card-badge{display:inline-block;font-size:9.5px;padding:2px 8px;border-radius:10px;margin-top:6px;}
+.badge-front{background:rgba(74,158,202,0.15);color:var(--seafoam);border:1px solid rgba(74,158,202,0.25);}
+.badge-back {background:rgba(46,196,182,0.12);color:var(--mint-light);border:1px solid rgba(46,196,182,0.25);}
+
+/* ── SECTION ── */
+.timeline-section{margin-bottom:44px;animation:fadeUp 0.5s 0.55s ease both;}
+.section-header{display:flex;align-items:center;gap:13px;margin-bottom:20px;}
+.section-icon{
+  width:44px;height:44px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;flex-shrink:0;
+}
+.section-icon.front{background:linear-gradient(135deg,var(--foam),var(--seafoam));}
+.section-icon.back {background:linear-gradient(135deg,var(--mint),var(--mint-light));}
+.section-title{font-family:'Noto Serif TC',serif;font-size:19px;font-weight:700;color:var(--sand-light);line-height:1.3;}
+.section-duty {font-family:'DM Mono',monospace;font-size:11px;letter-spacing:1.5px;color:var(--text-muted);margin-top:3px;}
+
+.phase-label{display:flex;align-items:center;gap:12px;margin-bottom:16px;margin-top:24px;}
+.phase-label:first-child{margin-top:0;}
+.phase-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:5px 14px;border-radius:20px;
+  font-family:'DM Mono',monospace;font-size:11px;font-weight:500;letter-spacing:1px;white-space:nowrap;
+}
+.phase-pill.prep{background:rgba(240,180,41,0.12);border:1px solid rgba(240,180,41,0.35);color:var(--gold-light);}
+.phase-pill.exec{background:rgba(46,196,182,0.1); border:1px solid rgba(46,196,182,0.3); color:var(--mint-light);}
+.phase-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,0.08),transparent);}
+
+/* ── VERTICAL TIMELINE ── */
+.timeline{position:relative;padding-left:28px;}
+.timeline::before{
+  content:'';position:absolute;left:10px;top:0;bottom:0;width:1px;
+  background:linear-gradient(180deg,var(--wave),transparent);
+}
+
+/* ── TL CARD (collapsible) ── */
+.tl-item{position:relative;margin-bottom:14px;}
+.tl-dot{
+  position:absolute;left:-22px;top:18px;
+  width:10px;height:10px;border-radius:50%;
+  background:var(--ocean-surface);border:2px solid var(--foam);
+  transition:transform 0.2s,background 0.2s;
+  z-index:2;
+}
+.tl-item:hover .tl-dot,.tl-item.open .tl-dot{transform:scale(1.35);background:var(--foam);}
+.tl-dot.warn {border-color:var(--gold);}
+.tl-dot.alert{border-color:var(--coral);}
+.tl-dot.ok   {border-color:var(--mint);}
+.tl-item.open .tl-dot.warn  {background:var(--gold);}
+.tl-item.open .tl-dot.alert {background:var(--coral);}
+.tl-item.open .tl-dot.ok    {background:var(--mint);}
+
+.tl-card{
+  background:rgba(14,34,68,0.65);
+  border:1px solid rgba(74,158,202,0.15);
+  border-radius:var(--radius);
+  overflow:hidden;
+  transition:border-color 0.25s,box-shadow 0.25s;
+}
+.tl-card-head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 16px; cursor:pointer; gap:10px;
+  -webkit-tap-highlight-color:transparent;
+  user-select:none;
+  position:relative; overflow:hidden;
+}
+/* ripple */
+.tl-card-head::after{
+  content:''; position:absolute; border-radius:50%;
+  background:rgba(74,158,202,0.2);
+  width:0; height:0; top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  transition:width 0.4s ease,height 0.4s ease,opacity 0.4s;
+  opacity:0; pointer-events:none;
+}
+.tl-card-head.rippling::after{width:300px;height:300px;opacity:0;}
+
+.tl-item.open .tl-card{border-color:rgba(74,158,202,0.35);box-shadow:0 4px 20px rgba(0,0,0,0.2);}
+.tl-head-left{display:flex;align-items:center;gap:10px;flex:1;min-width:0;}
+.tl-time{
+  display:inline-block;font-family:'DM Mono',monospace;font-size:10.5px;
+  color:var(--seafoam);background:rgba(74,158,202,0.1);border:1px solid rgba(74,158,202,0.2);
+  padding:3px 9px;border-radius:4px;letter-spacing:0.5px;white-space:nowrap;flex-shrink:0;
+}
+.tl-title{font-size:14.5px;font-weight:500;color:var(--sand-light);line-height:1.3;}
+.tl-chevron{
+  flex-shrink:0; width:20px;height:20px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:50%; background:rgba(74,158,202,0.1);
+  transition:transform 0.3s,background 0.2s;
+}
+.tl-chevron svg{width:10px;height:10px;fill:none;stroke:var(--seafoam);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.tl-item.open .tl-chevron{transform:rotate(180deg);background:rgba(74,158,202,0.2);}
+
+.tl-body{
+  max-height:0; overflow:hidden;
+  transition:max-height 0.45s cubic-bezier(0.4,0,0.2,1), padding 0.3s;
+  padding:0 16px;
+}
+.tl-item.open .tl-body{max-height:1200px;padding:0 16px 16px;}
+.tl-content{font-size:14px;line-height:1.9;color:var(--text-primary);}
+.tl-content strong{color:var(--gold-light);font-weight:500;}
+
+/* Checklist items */
+.check-list{margin-top:10px;display:flex;flex-direction:column;gap:9px;list-style:none;}
+.check-item{
+  display:flex;align-items:flex-start;gap:10px;
+  font-size:13.5px;color:var(--text-secondary);line-height:1.75;
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
+  transition:color 0.2s;
+}
+.check-item.checked{color:var(--text-muted);text-decoration:line-through;text-decoration-color:rgba(74,158,202,0.4);}
+.check-box{
+  width:18px;height:18px;border-radius:5px;flex-shrink:0;margin-top:2px;
+  border:1.5px solid rgba(74,158,202,0.4);
+  background:rgba(74,158,202,0.05);
+  display:flex;align-items:center;justify-content:center;
+  transition:all 0.2s cubic-bezier(0.34,1.56,0.64,1);
+}
+.check-box svg{width:10px;height:10px;opacity:0;transition:opacity 0.15s;stroke:var(--mint);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+.check-item.checked .check-box{
+  background:var(--mint);border-color:var(--mint);
+  box-shadow:0 0 8px rgba(46,196,182,0.4);
+  transform:scale(1.05);
+}
+.check-item.checked .check-box svg{opacity:1;}
+
+/* Quote block */
+.quote-block{
+  margin-top:12px;
+  background:rgba(255,255,255,0.04);
+  border-left:3px solid var(--foam);
+  padding:12px 14px;border-radius:4px;
+  font-size:13.5px;line-height:1.9;color:var(--text-secondary);
+  font-style:italic;
+}
+
+.alert-note{
+  display:flex;align-items:flex-start;gap:9px;
+  margin-top:10px;padding:11px 13px;border-radius:8px;
+  font-size:13.5px;line-height:1.75;
+}
+.alert-note.danger{background:rgba(224,90,78,0.1);border:1px solid rgba(224,90,78,0.25);color:#f5a09a;}
+.alert-note.warn  {background:rgba(240,180,41,0.1);border:1px solid rgba(240,180,41,0.25);color:#f5d080;}
+.alert-note.info  {background:rgba(74,158,202,0.08);border:1px solid rgba(74,158,202,0.2);color:var(--seafoam);}
+.alert-note-icon  {font-size:15px;flex-shrink:0;margin-top:1px;}
+
+.equip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px;}
+.equip-item{
+  display:flex;align-items:center;gap:8px;
+  font-size:13px;padding:10px 10px;
+  background:rgba(224,90,78,0.08);border:1px solid rgba(224,90,78,0.2);
+  border-radius:8px;color:#f5a09a;
+}
+
+/* ── RECOVERY ── */
+.recovery-section{margin-top:44px;animation:fadeUp 0.5s 0.6s ease both;}
+.recovery-header{
+  display:flex;align-items:center;gap:14px;padding:18px 20px;
+  background:linear-gradient(135deg,rgba(46,196,182,0.12),rgba(46,196,182,0.03));
+  border:1px solid rgba(46,196,182,0.3);border-radius:var(--radius) var(--radius) 0 0;
+}
+.recovery-header h2{font-family:'Noto Serif TC',serif;font-size:18px;color:var(--mint-light);line-height:1.3;}
+.recovery-body{
+  background:rgba(10,22,40,0.5);border:1px solid rgba(46,196,182,0.2);
+  border-top:none;border-radius:0 0 var(--radius) var(--radius);padding:18px 20px;
+}
+.red-banner{
+  background:rgba(224,90,78,0.12);border:1px solid rgba(224,90,78,0.4);
+  border-radius:8px;padding:13px 15px;margin-bottom:18px;
+  font-size:13.5px;color:var(--coral-light);
+  display:flex;align-items:flex-start;gap:10px;font-weight:500;line-height:1.7;
+}
+.recovery-steps{list-style:none;display:flex;flex-direction:column;gap:0;}
+.rec-step{
+  display:flex;gap:0;cursor:pointer;
+  border-radius:10px;
+  transition:background 0.2s;
+  -webkit-tap-highlight-color:transparent;
+  overflow:hidden;
+}
+.rec-step-inner{
+  display:flex;gap:14px;align-items:flex-start;
+  width:100%;padding:12px 14px;
+}
+.rec-step:hover{background:rgba(46,196,182,0.06);}
+.rec-step.done{background:rgba(46,196,182,0.05);}
+.rec-num{
+  width:28px;height:28px;border-radius:50%;
+  background:linear-gradient(135deg,var(--mint),#1aa89e);
+  color:#fff;font-family:'DM Mono',monospace;font-size:12px;font-weight:500;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;
+  transition:all 0.3s;
+}
+.rec-step.done .rec-num{
+  background:rgba(46,196,182,0.2);
+  border:1.5px solid var(--mint);
+  box-shadow:0 0 10px rgba(46,196,182,0.3);
+}
+.rec-content{font-size:13.5px;line-height:1.85;color:var(--text-primary);flex:1;transition:color 0.2s;}
+.rec-content strong{color:var(--mint-light);font-weight:500;}
+.rec-step.done .rec-content{color:var(--text-muted);}
+.rec-check{
+  width:22px;height:22px;border-radius:6px;flex-shrink:0;margin-top:3px;
+  border:1.5px solid rgba(46,196,182,0.3);
+  background:rgba(46,196,182,0.05);
+  display:flex;align-items:center;justify-content:center;
+  transition:all 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+.rec-check svg{width:11px;height:11px;opacity:0;transition:opacity 0.15s;stroke:white;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
+.rec-step.done .rec-check{background:var(--mint);border-color:var(--mint);box-shadow:0 0 10px rgba(46,196,182,0.4);}
+.rec-step.done .rec-check svg{opacity:1;}
+
+.section-sep{margin:40px 0;height:1px;background:linear-gradient(90deg,transparent,rgba(74,158,202,0.2),transparent);}
+
+/* ── SCROLL FLASH ── */
+.section-highlight{animation:sectionFlash 1.4s ease;}
+@keyframes sectionFlash{
+  0%  {box-shadow:0 0 0 0 rgba(74,158,202,0);}
+  25% {box-shadow:0 0 0 8px rgba(74,158,202,0.2);}
+  100%{box-shadow:0 0 0 0 rgba(74,158,202,0);}
+}
+
+.footer{text-align:center;margin-top:60px;color:var(--text-muted);font-size:11px;font-family:'DM Mono',monospace;letter-spacing:1px;opacity:0.5;}
+
+@keyframes fadeDown{from{opacity:0;transform:translateY(-16px);}to{opacity:1;transform:translateY(0);}}
+@keyframes fadeUp  {from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+
+/* ═══ iPhone / Mobile ═══ */
+@media(max-width:430px){
+  body{font-size:16px;-webkit-text-size-adjust:100%;}
+  .page-wrapper{padding:20px 14px calc(100px + env(safe-area-inset-bottom,0px));}
+  .hero{padding:32px 0 28px;}
+  .hero h1{font-size:22px;}
+  .hero-sub{font-size:13px;margin-top:8px;}
+  .notice-box{font-size:14px;padding:14px 14px;margin-bottom:24px;}
+  .master-timeline-label{font-size:9.5px;margin-bottom:14px;}
+  .mt-node{width:88px;}
+  .mt-node-time{font-size:9.5px;padding:2px 5px;}
+  .mt-node-label{font-size:9.5px;line-height:1.3;}
+  .mt-node-role{font-size:8px;}
+  .mt-dot{width:14px;height:14px;}
+  .mt-day-label{font-size:8px;letter-spacing:1px;padding:2px 6px;}
+  .mt-legend{gap:10px;margin-top:8px;}
+  .legend-item{font-size:10px;}
+  .duty-roster{grid-template-columns:1fr 1fr;gap:9px;margin-bottom:28px;}
+  .duty-card{padding:12px 12px;}
+  .duty-card-role{font-size:9px;}
+  .duty-card-name{font-size:15px;}
+  .duty-card-who{font-size:11.5px;}
+  .timeline-section{margin-bottom:32px;}
+  .section-header{gap:11px;margin-bottom:16px;}
+  .section-icon{width:40px;height:40px;font-size:18px;}
+  .section-title{font-size:17px;}
+  .section-duty{font-size:10px;}
+  .phase-label{margin-bottom:12px;margin-top:18px;}
+  .phase-pill{font-size:10.5px;padding:5px 11px;}
+  .timeline{padding-left:24px;}
+  .timeline::before{left:8px;}
+  .tl-item{margin-bottom:12px;}
+  .tl-dot{left:-20px;top:17px;width:9px;height:9px;}
+  .tl-card-head{padding:13px 14px;}
+  .tl-time{font-size:10px;padding:3px 8px;}
+  .tl-title{font-size:14px;}
+  .tl-body{padding:0 14px;}
+  .tl-item.open .tl-body{padding:0 14px 14px;}
+  .tl-content{font-size:14px;line-height:1.9;}
+  .check-item{font-size:13.5px;gap:10px;}
+  .check-box{width:20px;height:20px;}
+  .quote-block{font-size:13px;padding:12px 12px;}
+  .alert-note{font-size:13px;padding:11px 12px;}
+  .equip-grid{grid-template-columns:1fr 1fr;gap:8px;}
+  .equip-item{font-size:13px;padding:10px 10px;}
+  .recovery-header{padding:15px 15px;gap:11px;}
+  .recovery-header h2{font-size:16px;}
+  .recovery-body{padding:15px 15px;}
+  .red-banner{font-size:13.5px;padding:12px 13px;}
+  .rec-content{font-size:13.5px;}
+  .rec-step-inner{padding:11px 12px;gap:12px;}
+  #fab-recovery{width:58px;height:58px;}
+  #fab-recovery span:first-child{font-size:18px;}
+}
+</style>
+</head>
+<body>
+
+<!-- animated wave canvas -->
+<canvas id="wave-canvas"></canvas>
+
+<!-- floating particles -->
+<div class="particles" id="particles"></div>
+
+<!-- sticky progress bar -->
+<div id="progress-bar-wrap">
+  <div class="pb-header">
+    <span class="pb-label">作業進度</span>
+    <span class="pb-count" id="pb-count">0 / 0 完成</span>
+  </div>
+  <div class="pb-track"><div class="pb-fill" id="pb-fill"></div></div>
+</div>
+
+<!-- FAB -->
+<button id="fab-recovery" onclick="jumpRecovery()">
+  <span>💧</span>
+  <span>復水模式</span>
+</button>
+
+<!-- toast -->
+<div id="toast"></div>
+
+<div class="page-wrapper">
+
+  <div class="hero">
+    <div class="hero-tag">🔺 緊急應變 SOP</div>
+    <h1>5/25（一）大樓臨時停水<br>內部應變標準作業</h1>
+    <p class="hero-sub">停水預計至 13:00｜全員需閱讀確認並按讚</p>
+    <div class="hero-divider"></div>
+  </div>
+
+  <div class="notice-box">
+    📢 <strong>重要提醒：</strong>協助前置作業的 Duty，需在閉店後將完成項目拍照 Po 在 Duty 的 LINE 群並標記負責人。
+  </div>
+
+  <!-- ═══ MASTER TIMELINE ═══ -->
+  <div class="master-timeline-wrap">
+    <div class="master-timeline-label">— 完整作業時間軸 · 點擊節點直接跳轉 —</div>
+    <div class="master-timeline">
+      <div class="mt-inner">
+        <div class="mt-day">
+          <div class="mt-day-label">📅 5/24（日）前置</div>
+          <div class="mt-day-nodes">
+            <a class="mt-node" href="#sec-front-prep" onclick="navTo('sec-front-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot warn"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">14:00</div>
+              <div class="mt-node-label">電話通知訂位客人</div>
+              <div class="mt-node-role front">外場｜法蘭</div>
+            </a>
+            <a class="mt-node" href="#sec-front-prep" onclick="navTo('sec-front-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">19:30</div>
+              <div class="mt-node-label">飲水儲備</div>
+              <div class="mt-node-role front">外場｜法蘭</div>
+            </a>
+            <a class="mt-node" href="#sec-front-prep" onclick="navTo('sec-front-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot alert"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">20:00</div>
+              <div class="mt-node-label">飯店群組提醒馬達</div>
+              <div class="mt-node-role front">外場｜法蘭</div>
+            </a>
+            <a class="mt-node" href="#sec-front-prep" onclick="navTo('sec-front-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot warn"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">21:00</div>
+              <div class="mt-node-label">廁所設置備水</div>
+              <div class="mt-node-role front">外場｜法蘭</div>
+            </a>
+            <a class="mt-node" href="#sec-front-prep" onclick="navTo('sec-front-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot alert"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">21:50</div>
+              <div class="mt-node-label">關閉所有設備水源</div>
+              <div class="mt-node-role front">外場｜法蘭</div>
+            </a>
+            <a class="mt-node" href="#sec-back-prep" onclick="navTo('sec-back-prep')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">閉店後</div>
+              <div class="mt-node-label">內場蓄水·關閥·備料</div>
+              <div class="mt-node-role back">內場｜阿坤</div>
+            </a>
+          </div>
+        </div>
+        <div class="mt-divider"><div class="mt-divider-line"></div></div>
+        <div class="mt-day">
+          <div class="mt-day-label">☀️ 5/25（一）當天</div>
+          <div class="mt-day-nodes">
+            <a class="mt-node" href="#sec-front-exec" onclick="navTo('sec-front-exec')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">開班時</div>
+              <div class="mt-node-label">確認加壓馬達關閉</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-front-exec" onclick="navTo('sec-front-exec')">
+              <div class="mt-dot-wrap"><div class="mt-dot alert"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">開班時</div>
+              <div class="mt-node-label">禁用設備·關POS項目</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-back-exec" onclick="navTo('sec-back-exec')">
+              <div class="mt-dot-wrap"><div class="mt-dot alert"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">早班</div>
+              <div class="mt-node-label">內場禁用水源設備</div>
+              <div class="mt-node-role back">內場｜阿奇·阿全</div>
+            </a>
+            <a class="mt-node" href="#sec-front-exec" onclick="navTo('sec-front-exec')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">12:00</div>
+              <div class="mt-node-label">每10分鐘廁所補水</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-front-exec" onclick="navTo('sec-front-exec')">
+              <div class="mt-dot-wrap"><div class="mt-dot warn"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">13:00</div>
+              <div class="mt-node-label">8折結帳確認壓單</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+          </div>
+        </div>
+        <div class="mt-divider"><div class="mt-divider-line"></div></div>
+        <div class="mt-day">
+          <div class="mt-day-label">💧 恢復供水後</div>
+          <div class="mt-day-nodes">
+            <a class="mt-node" href="#sec-recovery" onclick="navTo('sec-recovery')">
+              <div class="mt-dot-wrap"><div class="mt-dot alert"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">確認馬達</div>
+              <div class="mt-node-label">確認飯店開加壓馬達</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-recovery" onclick="navTo('sec-recovery')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">步驟 A–D</div>
+              <div class="mt-node-label">依序開啟水源設備</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-recovery" onclick="navTo('sec-recovery')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">步驟 E–F</div>
+              <div class="mt-node-label">設備復歸總確認回報</div>
+              <div class="mt-node-role front">外場｜貝蒂</div>
+            </a>
+            <a class="mt-node" href="#sec-recovery" onclick="navTo('sec-recovery')">
+              <div class="mt-dot-wrap"><div class="mt-dot ok"></div><div class="mt-tick"></div></div>
+              <div class="mt-node-time">同步</div>
+              <div class="mt-node-label">內場開龍頭·蒸烤箱復歸</div>
+              <div class="mt-node-role back">內場｜阿奇</div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mt-legend">
+      <div class="legend-item"><div class="legend-dot d-foam"></div>一般步驟</div>
+      <div class="legend-item"><div class="legend-dot d-gold"></div>注意事項</div>
+      <div class="legend-item"><div class="legend-dot d-coral"></div>重要警示</div>
+      <div class="legend-item"><div class="legend-dot d-mint"></div>確認/完成</div>
+    </div>
+  </div>
+
+  <!-- DUTY ROSTER -->
+  <div class="duty-roster">
+    <div class="duty-card"><div class="duty-card-role">外場 · 前置作業</div><div class="duty-card-name">法蘭</div><div class="duty-card-who">@Fran</div><span class="duty-card-badge badge-front">5/24 閉店前</span></div>
+    <div class="duty-card"><div class="duty-card-role">外場 · 當天執行</div><div class="duty-card-name">貝蒂</div><div class="duty-card-who">@Betty Yang</div><span class="duty-card-badge badge-front">5/25 全天</span></div>
+    <div class="duty-card"><div class="duty-card-role">內場 · 前置作業</div><div class="duty-card-name">阿坤</div><div class="duty-card-who">@Kt</div><span class="duty-card-badge badge-back">5/24 閉店後</span></div>
+    <div class="duty-card"><div class="duty-card-role">內場 · 當天執行</div><div class="duty-card-name">阿奇</div><div class="duty-card-who">@張芷誩</div><span class="duty-card-badge badge-back">5/25 全天</span></div>
+    <div class="duty-card"><div class="duty-card-role">早班支援</div><div class="duty-card-name">阿全</div><div class="duty-card-who">@全仔</div><span class="duty-card-badge badge-back">5/25 早班</span></div>
+  </div>
+
+  <!-- ═══ 外場前置 5/24 ═══ -->
+  <div id="sec-front-prep" class="timeline-section" style="scroll-margin-top:70px;">
+    <div class="section-header">
+      <div class="section-icon front">🏖️</div>
+      <div><div class="section-title">外場前置作業｜5/24（日）</div><div class="section-duty">Duty：法蘭 @Fran</div></div>
+    </div>
+    <div class="phase-label"><span class="phase-pill prep">⏱ 前置準備</span><div class="phase-line"></div></div>
+    <div class="timeline">
+
+      <div class="tl-item" id="tli-0">
+        <div class="tl-dot warn"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left">
+              <span class="tl-time">14:00</span>
+              <span class="tl-title">Step 1｜電話通知訂位客人</span>
+            </div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body">
+            <div class="tl-content">
+              <p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:8px;">致電給訂 <strong>12:00、12:30</strong> 的訂位顧客逐一通知</p>
+              <div class="quote-block">💬 「因為大樓臨時通知停水至下午 1 點，雖然我們有備用水且不影響 12 點的出餐品質，但為了您的用餐體驗，我們特別提供兩個方案：一是幫您將訂位延至 13:00 後，二是維持原時間入場，我們將特別招待 8 折優惠。請問您比較偏好哪一個呢？」</div>
+              <ul class="check-list" data-section="s1">
+                <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>選擇原時間進場→在 inline 備註「結帳 8 折」</span></li>
+                <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>未接通→備註「未接，需使用企業平台簡訊」，請貝蒂協助發送</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">19:30–20:00</span><span class="tl-title">Step 2｜飲水儲備</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>將店內所有水壺裝滿飲用水</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>將包場用保溫壺裝滿飲用水</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot alert"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">20:00</span><span class="tl-title">Step 3｜飯店群組提醒馬達</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>在飯店群組提醒「冠均、Kelvin」早上 9:00 <strong>關閉加壓馬達</strong></span></li>
+            </ul>
+            <div class="alert-note danger"><span class="alert-note-icon">🔴</span>空轉可能造成馬達燒毀，務必確認！</div>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot warn"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">21:00–21:50</span><span class="tl-title">Step 4 & 5｜廁所設置</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>無障礙廁所門貼告示：「停水中暫停使用」</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>男廁&女廁洗手台放裝滿水的塑膠桶（放左側，龍頭靠水槽方向）</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>壺上貼「請使用這個洗手」並配置酒精</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>男廁小便斗區放黃色警示立牌，上貼「停水中暫停使用」</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>女廁工具間水槽洗淨蓄滿水（給隔天補水箱用）</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">閉店前</span><span class="tl-title">Step 6 & 7｜吧台水槽處理</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>抹布（白色&咖啡色）泡在藍色垃圾桶（加洗碗精）</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>洗杯機前水槽蓄滿水，封上保鮮膜</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tl-item">
+        <div class="tl-dot alert"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">21:50 閉店</span><span class="tl-title">Step 8｜關閉所有設備水源</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>洗碗機水閥轉成<strong>垂直</strong>（洗碗機下方乾劑左側）</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>拔掉製冰機插頭，水閥順時針轉緊</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>拔掉熱水機插頭</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>天花板兩個水閥轉成<strong>垂直</strong>（需梯子）</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>洗杯機左邊水閥轉成<strong>垂直</strong></span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>冰槽下方咖啡機水閥轉成<strong>垂直</strong></span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ 內場前置 5/24 ═══ -->
+  <div id="sec-back-prep" class="timeline-section" style="scroll-margin-top:70px;">
+    <div class="section-header">
+      <div class="section-icon back">👨‍🍳</div>
+      <div><div class="section-title">內場前置作業｜5/24（日）閉店</div><div class="section-duty">Duty：阿坤 @Kt</div></div>
+    </div>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot warn"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">閉店後</span><span class="tl-title">Step 1｜蓄水作業</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>Walk-in 前水槽、洗碗區放置槽用酒精<strong>徹底消毒</strong></span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>兩個水槽、兩個垃圾桶、所有大湯鍋蓄水蓄滿</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>大湯鍋專門裝<strong>烹調用水</strong>（與洗滌水分開）</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>所有容器封上保鮮膜防污染</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">閉店後</span><span class="tl-title">Step 2｜關蒸烤箱水閥</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>關閉蒸烤箱水閥</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>關閉洗菜過濾水水閥</span></li>
+            </ul>
+            <div class="alert-note warn"><span class="alert-note-icon">⚠️</span>水閥位置不確定，請內 D 提前研究確認！</div>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">閉店後</span><span class="tl-title">Step 3｜早班備料</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>完成隔天早班需使用蒸烤箱的所有備料（或待供水後備料）</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-sep"></div>
+
+  <!-- ═══ 外場當天 5/25 ═══ -->
+  <div id="sec-front-exec" class="timeline-section" style="scroll-margin-top:70px;">
+    <div class="section-header">
+      <div class="section-icon front">☀️</div>
+      <div><div class="section-title">外場當天執行流程｜5/25（一）</div><div class="section-duty">Duty：貝蒂 @Betty Yang</div></div>
+    </div>
+    <div class="phase-label"><span class="phase-pill exec">▶ 當天執行</span><div class="phase-line"></div></div>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot ok"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">開班時</span><span class="tl-title">Step 1｜確認加壓馬達</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>與飯店櫃檯再次確認「加壓馬達」已為<strong>關閉狀態</strong></span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot alert"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">恢復供水前</span><span class="tl-title">Step 2｜禁用設備清單</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <p style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">以下設備絕對不開啟電源與進水閥：</p>
+            <div class="equip-grid">
+              <div class="equip-item">❌ 咖啡機</div><div class="equip-item">❌ 熱水機</div>
+              <div class="equip-item">❌ 製冰機</div><div class="equip-item">❌ 洗碗機</div>
+              <div class="equip-item">❌ 洗杯機</div><div class="equip-item">❌ 洗衣機</div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">營業前</span><span class="tl-title">Step 3｜POS 飲品調整</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>關閉 POS 上所有需要咖啡機的品項</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>熱飲改由內場用電磁爐加熱備用過濾水供應</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot ok"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">12:00 後</span><span class="tl-title">Step 4｜廁所補水巡查</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>每 <strong>10 分鐘</strong>巡查馬桶，手動補滿水箱</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>維持沖水水壓與清潔標準</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot warn"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">13:00</span><span class="tl-title">Step 5｜8折結帳流程</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <ul class="check-list">
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>確認 12:00、12:30 入場客人的餐點都上齊</span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>印出總單，下方<strong>紅筆寫「打 8 折」</strong></span></li>
+              <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>請顧區夥伴先壓單，避免疏忽</span></li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ 內場當天 5/25 ═══ -->
+  <div id="sec-back-exec" class="timeline-section" style="scroll-margin-top:70px;">
+    <div class="section-header">
+      <div class="section-icon back">🔪</div>
+      <div><div class="section-title">內場當天執行流程｜5/25（一）</div><div class="section-duty">Duty：阿奇 @張芷誩 ｜ 早班：阿全 @全仔</div></div>
+    </div>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot alert"></div>
+        <div class="tl-card">
+          <div class="tl-card-head" onclick="toggleCard(this)">
+            <div class="tl-head-left"><span class="tl-time">早班期間</span><span class="tl-title">Step 1｜禁止使用項目</span></div>
+            <div class="tl-chevron"><svg viewBox="0 0 12 12"><polyline points="2,4 6,8 10,4"/></svg></div>
+          </div>
+          <div class="tl-body"><div class="tl-content">
+            <div class="equip-grid">
+              <div class="equip-item">❌ 洗衣機</div><div class="equip-item">❌ 洗碗機</div>
+              <div class="equip-item">❌ 蒸烤箱</div><div class="equip-item">❌ 水龍頭</div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-sep"></div>
+
+  <!-- ═══ 復水流程 ═══ -->
+  <div id="sec-recovery" class="recovery-section" style="scroll-margin-top:70px;">
+    <div class="recovery-header">
+      <span style="font-size:26px;">💧</span>
+      <div>
+        <h2>恢復供水後｜設備復歸流程</h2>
+        <div style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text-muted);margin-top:4px;letter-spacing:1px;">依序執行 · 外場 Duty 主控 · 點擊打勾</div>
+      </div>
+    </div>
+    <div class="recovery-body">
+      <div class="red-banner">🔴 <span>先確認飯店收到消息並已<strong>開啟加壓馬達</strong>！才開始執行以下步驟</span></div>
+      <ol class="recovery-steps">
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">A</div>
+            <div class="rec-content"><strong>通知內場開水龍頭</strong><br>將內場所有水龍頭<strong>緩慢轉開</strong>，釋放管線氣壓，放水至水質完全清澈、流速穩定且無氣泡。</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">B</div>
+            <div class="rec-content"><strong>請跑菜</strong><br>・洗碗機水閥打開、裝內部零件後開機蓄水<br>・插上製冰機插頭、水閥逆時針轉開</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">C</div>
+            <div class="rec-content"><strong>開啟天花板兩個水閥</strong>（需梯子）<br>吧台大垃圾桶正上方，兩個水閥轉成<strong>平行</strong>水管方向</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">D</div>
+            <div class="rec-content"><strong>開啟吧台水源及設備</strong><br>・兩個洗手槽+過濾水龍頭緩慢轉開至清澈無氣泡<br>・插上熱水機插頭<br>・洗杯機左邊水閥轉成<strong>平行</strong>方向<br>・冰槽下方咖啡機水閥轉成<strong>平行</strong>方向<br>・開洗杯機及咖啡機，確認鍋爐補水與壓力正常<br>・確認有水後撤掉塑膠桶、告示、立牌、工具間水桶</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">E</div>
+            <div class="rec-content"><strong>設備復歸總確認</strong><br>洗碗機 → 蒸烤箱 → 製冰機（確認復歸製冰）→ 咖啡機（鍋爐補水與壓力正常）</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+        <li class="rec-step" onclick="toggleRec(this)">
+          <div class="rec-step-inner">
+            <div class="rec-num">F</div>
+            <div class="rec-content"><strong>全場巡檢 + 回報</strong><br>Duty 巡查全場，確認出水順暢且無管線漏水後，<strong>回報全場及 Duty 群組</strong> ✅</div>
+            <div class="rec-check"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div>
+          </div>
+        </li>
+      </ol>
+
+      <div style="margin-top:20px;padding-top:18px;border-top:1px solid rgba(46,196,182,0.15);">
+        <div style="font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;color:var(--text-muted);margin-bottom:12px;">內場同步執行</div>
+        <ul class="check-list">
+          <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>收到外場指令後，<strong>緩慢轉開</strong>所有水槽水龍頭，放水至清澈無氣泡</span></li>
+          <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>開啟蒸烤箱及洗菜過濾水水閥</span></li>
+          <li class="check-item" onclick="toggleCheck(this)"><div class="check-box"><svg viewBox="0 0 12 12"><polyline points="2,6 5,9 10,3"/></svg></div><span>蒸烤箱測試確認正常</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">海灘餐廳｜5/25 停水應變 SOP｜全員閱讀後按讚確認</div>
+
+</div>
+
+<script>
+/* ── Wave canvas ── */
+const canvas = document.getElementById('wave-canvas');
+const ctx = canvas.getContext('2d');
+let W,H,t=0;
+function resizeCanvas(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;}
+resizeCanvas(); window.addEventListener('resize',resizeCanvas);
+function drawWave(){
+  ctx.clearRect(0,0,W,H);
+  for(let i=0;i<3;i++){
+    ctx.beginPath();
+    ctx.moveTo(0,H*0.5);
+    for(let x=0;x<=W;x+=4){
+      const y=H*0.5+Math.sin(x/220+t+i*1.1)*50+Math.sin(x/110+t*1.4+i)*22;
+      ctx.lineTo(x,y);
+    }
+    ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+    ctx.fillStyle=`rgba(${[26,74,122][i]%80+10},${[74,122,158][i]%80+40},${[122,158,202][i]%80+80},0.06)`;
+    ctx.fill();
+  }
+  t+=0.006; requestAnimationFrame(drawWave);
+}
+drawWave();
+
+/* ── Particles ── */
+const pWrap=document.getElementById('particles');
+for(let i=0;i<14;i++){
+  const p=document.createElement('div');
+  p.className='particle';
+  const s=Math.random()*4+2;
+  p.style.cssText=`width:${s}px;height:${s}px;left:${Math.random()*100}%;animation-duration:${Math.random()*12+8}s;animation-delay:${Math.random()*-14}s;opacity:${Math.random()*0.4+0.1}`;
+  pWrap.appendChild(p);
+}
+
+const LS_KEY = 'haitan_sop_state';
+
+/* ── Assign stable IDs to every checkable element ── */
+function assignIds(){
+  document.querySelectorAll('.check-item').forEach((el,i)=>{
+    if(!el.dataset.sid) el.dataset.sid='chk-'+i;
+  });
+  document.querySelectorAll('.rec-step').forEach((el,i)=>{
+    if(!el.dataset.sid) el.dataset.sid='rec-'+i;
+  });
+}
+
+/* ── Save state to localStorage ── */
+function saveState(){
+  const state={};
+  document.querySelectorAll('.check-item').forEach(el=>{
+    state[el.dataset.sid]=el.classList.contains('checked');
+  });
+  document.querySelectorAll('.rec-step').forEach(el=>{
+    state[el.dataset.sid]=el.classList.contains('done');
+  });
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+}
+
+/* ── Restore state from localStorage ── */
+function restoreState(){
+  let state={};
+  try{ state=JSON.parse(localStorage.getItem(LS_KEY)||'{}'); }catch(e){}
+  document.querySelectorAll('.check-item').forEach(el=>{
+    if(state[el.dataset.sid]) el.classList.add('checked');
+  });
+  document.querySelectorAll('.rec-step').forEach(el=>{
+    if(state[el.dataset.sid]) el.classList.add('done');
+  });
+}
+
+/* ── Progress bar ── */
+function updateProgress(){
+  const total=document.querySelectorAll('.check-item').length+document.querySelectorAll('.rec-step').length;
+  const done=document.querySelectorAll('.check-item.checked').length+document.querySelectorAll('.rec-step.done').length;
+  document.getElementById('pb-count').textContent=done+' / '+total+' 完成';
+  document.getElementById('pb-fill').style.width=(total?done/total*100:0)+'%';
+  // all done celebration
+  if(done>0 && done===total) setTimeout(()=>showToast('🎉 全部完成！'),200);
+}
+
+/* ── Sticky progress show/hide ── */
+window.addEventListener('scroll',()=>{
+  document.getElementById('progress-bar-wrap').classList.toggle('visible',window.scrollY>180);
+},{passive:true});
+
+/* ── Toggle card ── */
+function toggleCard(head){
+  const item=head.closest('.tl-item');
+  item.classList.toggle('open',!item.classList.contains('open'));
+  head.classList.add('rippling');
+  setTimeout(()=>head.classList.remove('rippling'),400);
+}
+
+/* ── Checklist ── */
+function toggleCheck(el){
+  el.classList.toggle('checked');
+  saveState(); updateProgress();
+  if(el.classList.contains('checked')) showToast('✓ 已完成');
+}
+
+/* ── Recovery steps ── */
+function toggleRec(el){
+  el.classList.toggle('done');
+  saveState(); updateProgress();
+  if(el.classList.contains('done')){
+    showToast('步驟 '+el.querySelector('.rec-num').textContent+' 完成 ✓');
+  }
+}
+
+/* ── Reset all ── */
+function resetAll(){
+  if(!confirm('確定要清除所有勾選記錄，重新開始？')) return;
+  document.querySelectorAll('.check-item.checked').forEach(el=>el.classList.remove('checked'));
+  document.querySelectorAll('.rec-step.done').forEach(el=>el.classList.remove('done'));
+  try{ localStorage.removeItem(LS_KEY); }catch(e){}
+  updateProgress();
+  showToast('🔄 已清除，重新開始');
+}
+
+/* ── Toast ── */
+let toastTimer;
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+/* ── Nav + highlight ── */
+function navTo(id){
+  document.querySelectorAll('.section-highlight').forEach(e=>e.classList.remove('section-highlight'));
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.scrollIntoView({behavior:'smooth',block:'start'});
+  setTimeout(()=>el.classList.add('section-highlight'),350);
+}
+
+/* ── FAB jump to recovery ── */
+function jumpRecovery(){
+  const el=document.getElementById('sec-recovery');
+  if(!el) return;
+  el.scrollIntoView({behavior:'smooth',block:'start'});
+  document.querySelectorAll('.section-highlight').forEach(e=>e.classList.remove('section-highlight'));
+  setTimeout(()=>el.classList.add('section-highlight'),350);
+}
+
+/* ── Intersection observer ── */
+const nodeMap={};
+document.querySelectorAll('.mt-node').forEach(node=>{
+  const id=(node.getAttribute('href')||'').replace('#','');
+  if(!nodeMap[id]) nodeMap[id]=[];
+  nodeMap[id].push(node);
+});
+const sectionIds=['sec-front-prep','sec-back-prep','sec-front-exec','sec-back-exec','sec-recovery'];
+const io=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    (nodeMap[e.target.id]||[]).forEach(n=>n.classList.toggle('active',e.isIntersecting));
+  });
+},{threshold:0.12});
+sectionIds.forEach(id=>{const el=document.getElementById(id);if(el) io.observe(el);});
+
+/* ── Init ── */
+assignIds();
+restoreState();
+updateProgress();
+</script>
+</body>
+</html>
